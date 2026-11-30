@@ -1,4 +1,4 @@
-use super::{sanitize_json_str, terminal_title_name, truncate_title, JsonValue};
+use super::{sanitize_json_str, terminal_title_name, truncate_title, JsonValue, TitleNamingConfig};
 
 const FRAME_MS: u64 = 1_000;
 const DONE_MS: u64 = 5_000;
@@ -77,7 +77,17 @@ struct TitleState {
 }
 
 impl TitleState {
+    #[cfg(test)]
     fn update(previous: Option<&Self>, data: &JsonValue, now_ms: u64) -> Self {
+        Self::update_with_naming(previous, data, &TitleNamingConfig::default(), now_ms)
+    }
+
+    fn update_with_naming(
+        previous: Option<&Self>,
+        data: &JsonValue,
+        naming: &TitleNamingConfig,
+        now_ms: u64,
+    ) -> Self {
         let conversation = super::sha256_hex_16(
             data.get("conversation_id")
                 .or_else(|| data.get("session_id"))
@@ -108,7 +118,7 @@ impl TitleState {
             );
         Self {
             conversation,
-            name: terminal_title_name(data),
+            name: terminal_title_name(data, naming),
             status,
             since_ms,
             bell_pending,
@@ -152,18 +162,19 @@ impl TitleState {
     }
 }
 
+#[cfg(test)]
 pub(super) fn resolve(data: &JsonValue) -> String {
-    TitleState::update(None, data, 0).render(0)
+    TitleState::update_with_naming(None, data, &TitleNamingConfig::default(), 0).render(0)
 }
 
-pub(super) fn prepare(data: &JsonValue, watch: bool) -> String {
+pub(super) fn prepare(data: &JsonValue, watch: bool, naming: &TitleNamingConfig) -> String {
     #[cfg(windows)]
-    if let Some(title) = windows::publish(data, watch) {
+    if let Some(title) = windows::publish(data, watch, naming) {
         return title;
     }
     #[cfg(not(windows))]
     let _ = watch;
-    resolve(data)
+    TitleState::update_with_naming(None, data, naming, 0).render(0)
 }
 
 #[cfg(windows)]
@@ -403,7 +414,11 @@ pub(super) mod windows {
         })
     }
 
-    pub(crate) fn publish(data: &JsonValue, watch: bool) -> Option<String> {
+    pub(crate) fn publish(
+        data: &JsonValue,
+        watch: bool,
+        naming: &TitleNamingConfig,
+    ) -> Option<String> {
         let (pid, created) = crate::win_reap::agy_ancestor()?;
         let session = Session::open(pid).filter(|s| s.created == created)?;
         let lock = session.lock()?;
@@ -413,7 +428,7 @@ pub(super) mod windows {
         }
         fs::create_dir_all(state_dir()).ok()?;
         let now = now_ms();
-        let state = TitleState::update(session.read().as_ref(), data, now);
+        let state = TitleState::update_with_naming(session.read().as_ref(), data, naming, now);
         fs::write(session.path(), encode(&state)).ok()?;
         drop(lock);
         // Native agy writes this frame from stdout. The watcher supplies subsequent frames.

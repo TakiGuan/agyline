@@ -25,6 +25,58 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 extern "system" {
     fn SetConsoleOutputCP(wCodePageID: u32) -> i32;
     fn SetConsoleTitleW(lp_console_title: *const u16) -> i32;
+    fn GetCurrentProcess() -> *mut std::ffi::c_void;
+    fn CloseHandle(h_object: *mut std::ffi::c_void) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "advapi32")]
+extern "system" {
+    fn OpenProcessToken(
+        process_handle: *mut std::ffi::c_void,
+        desired_access: u32,
+        token_handle: *mut *mut std::ffi::c_void,
+    ) -> i32;
+    fn GetTokenInformation(
+        token_handle: *mut std::ffi::c_void,
+        token_information_class: u32,
+        token_information: *mut std::ffi::c_void,
+        token_information_length: u32,
+        return_length: *mut u32,
+    ) -> i32;
+}
+
+fn is_process_elevated() -> bool {
+    #[cfg(windows)]
+    {
+        const TOKEN_QUERY: u32 = 0x0008;
+        const TOKEN_ELEVATION: u32 = 20;
+        let mut token = std::ptr::null_mut();
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0
+            || token.is_null()
+        {
+            return false;
+        }
+        let mut elevated: u32 = 0;
+        let mut ret_len: u32 = 0;
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TOKEN_ELEVATION,
+                (&mut elevated as *mut u32).cast(),
+                std::mem::size_of::<u32>() as u32,
+                &mut ret_len,
+            )
+        };
+        unsafe {
+            CloseHandle(token);
+        }
+        ok != 0 && elevated != 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 #[cfg(windows)]
@@ -721,6 +773,17 @@ tasks = true
 artifacts = true
 quota = true
 cost = true
+
+# Optional fallback tab title rules (used when conversation_title is empty)
+# [title.icons]
+# "c:/windows" = "⚙︎"
+# "c:/users/you/downloads" = "⤓"
+#
+# [title.aliases]
+# "c:/users/you/dev/my-repo" = "MyRepo"
+#
+# [title.branches]
+# "feature/very-long-branch-name" = "short-branch"
 "#;
 
 static GIT_REFRESH_SPAWNED: AtomicBool = AtomicBool::new(false);
@@ -753,6 +816,13 @@ enum DirStyle {
     Tilde,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TitleNamingConfig {
+    pub(crate) icons: Vec<(String, String)>,
+    pub(crate) aliases: Vec<(String, String)>,
+    pub(crate) branches: Vec<(String, String)>,
+}
+
 struct Config {
     use_classic: bool,
     fast_git: bool,
@@ -783,6 +853,7 @@ struct Config {
     refresh_git_dir: String,
     reap_min_age: Option<u64>,
     no_color: bool,
+    title_naming: TitleNamingConfig,
 }
 
 impl Default for Config {
@@ -818,6 +889,7 @@ impl Default for Config {
             refresh_git_dir: String::new(),
             reap_min_age: None,
             no_color,
+            title_naming: TitleNamingConfig::default(),
         }
     }
 }
@@ -919,6 +991,60 @@ fn target_init_config_path() -> Option<PathBuf> {
     Some(dir.join(format!("{stem}.toml")))
 }
 
+fn split_toml_kv(line: &str) -> Option<(&str, &str)> {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '=' => return Some((&line[..idx], &line[idx + 1..])),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+fn parse_toml_key(raw: &str) -> String {
+    parse_toml_string(raw).unwrap_or_else(|| raw.trim().to_string())
+}
+
+fn normalize_title_path_key(path: &str) -> String {
+    let trimmed = path.trim();
+    let stripped = trimmed
+        .strip_prefix(r"\\?\")
+        .or_else(|| trimmed.strip_prefix(r"\??\"))
+        .unwrap_or(trimmed);
+    let mut norm = stripped.replace('\\', "/");
+    while norm.len() > 1 && norm.ends_with('/') {
+        norm.pop();
+    }
+    norm.to_lowercase()
+}
+
+fn upsert_kv(list: &mut Vec<(String, String)>, key: String, val: String) {
+    if let Some(slot) = list.iter_mut().find(|(k, _)| *k == key) {
+        slot.1 = val;
+    } else {
+        list.push((key, val));
+    }
+}
+
 impl Config {
     fn apply_toml(&mut self, content: &str) {
         let clean = content.strip_prefix('\u{FEFF}').unwrap_or(content);
@@ -932,11 +1058,41 @@ impl Config {
                 section = line[1..line.len() - 1].trim().to_ascii_lowercase();
                 continue;
             }
-            let Some((k_raw, v_raw)) = line.split_once('=') else {
+            let Some((k_raw, v_raw)) = split_toml_kv(line) else {
                 continue;
             };
-            let key = k_raw.trim().to_ascii_lowercase();
             let val = v_raw.trim();
+            match section.as_str() {
+                "title.icons" => {
+                    let k = normalize_title_path_key(&parse_toml_key(k_raw));
+                    if !k.is_empty() {
+                        if let Some(s) = parse_toml_string(val) {
+                            upsert_kv(&mut self.title_naming.icons, k, s);
+                        }
+                    }
+                    continue;
+                }
+                "title.aliases" => {
+                    let k = normalize_title_path_key(&parse_toml_key(k_raw));
+                    if !k.is_empty() {
+                        if let Some(s) = parse_toml_string(val) {
+                            upsert_kv(&mut self.title_naming.aliases, k, s);
+                        }
+                    }
+                    continue;
+                }
+                "title.branches" => {
+                    let k = parse_toml_key(k_raw).trim().to_string();
+                    if !k.is_empty() {
+                        if let Some(s) = parse_toml_string(val) {
+                            upsert_kv(&mut self.title_naming.branches, k, s);
+                        }
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            let key = k_raw.trim().to_ascii_lowercase();
 
             match (section.as_str(), key.as_str()) {
                 ("", "glyphs") => {
@@ -2091,50 +2247,87 @@ impl Drop for TempFileGuard {
     }
 }
 
-fn get_git_branch_fast(start_dir: &str) -> String {
+struct GitTitleInfo {
+    repo_root: String,
+    branch: String,
+    detached: bool,
+}
+
+fn strip_win_verbatim(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    s.strip_prefix(r"\\?\")
+        .or_else(|| s.strip_prefix(r"\??\"))
+        .unwrap_or(&s)
+        .to_string()
+}
+
+fn probe_git_title_info(start_dir: &str) -> Option<GitTitleInfo> {
     if start_dir.trim().is_empty() {
-        return String::new();
+        return None;
     }
     let mut cur = PathBuf::from(start_dir);
     if !cur.is_dir() {
-        return String::new();
+        return None;
     }
     for _ in 0..25 {
         let dot_git = cur.join(".git");
-        let head_path = if dot_git.is_dir() {
-            Some(dot_git.join("HEAD"))
+        let (git_dir, repo_root) = if dot_git.is_dir() {
+            (Some(dot_git), cur.clone())
         } else if dot_git.is_file() {
-            fs::read_to_string(&dot_git).ok().and_then(|content| {
-                let line = content.trim();
-                let rest = line.strip_prefix("gitdir:")?.trim();
+            let resolved_git_dir = fs::read_to_string(&dot_git).ok().and_then(|content| {
+                let rest = content.trim().strip_prefix("gitdir:")?.trim();
                 let p = Path::new(rest);
-                let resolved = if p.is_absolute() {
+                Some(if p.is_absolute() {
                     p.to_path_buf()
                 } else {
                     cur.join(p)
-                };
-                Some(resolved.join("HEAD"))
-            })
+                })
+            });
+            let main_root = resolved_git_dir
+                .as_ref()
+                .and_then(|gd| fs::read_to_string(gd.join("commondir")).ok().map(|c| (gd, c)))
+                .and_then(|(gd, common)| {
+                    let c = common.trim();
+                    if c.is_empty() {
+                        return None;
+                    }
+                    let cp = Path::new(c);
+                    let common_dir = if cp.is_absolute() {
+                        cp.to_path_buf()
+                    } else {
+                        gd.join(cp)
+                    };
+                    let canon = fs::canonicalize(&common_dir).unwrap_or(common_dir);
+                    canon.parent().map(Path::to_path_buf)
+                })
+                .unwrap_or_else(|| cur.clone());
+            (resolved_git_dir, main_root)
         } else {
-            None
+            (None, cur.clone())
         };
 
-        if let Some(hp) = head_path {
+        if let Some(gd) = git_dir {
+            let hp = gd.join("HEAD");
             if hp.is_file() {
                 if let Ok(head_raw) = fs::read_to_string(&hp) {
                     let head = head_raw.trim();
-                    if let Some(b) = head.strip_prefix("ref: refs/heads/") {
-                        return sanitize_string(b);
-                    }
-                    if let Some(b) = head.strip_prefix("ref: ") {
-                        return sanitize_string(b);
-                    }
-                    if head.len() >= 7 {
+                    let (branch, detached) = if let Some(b) = head.strip_prefix("ref: refs/heads/") {
+                        (sanitize_string(b), false)
+                    } else if let Some(b) = head.strip_prefix("ref: ") {
+                        (sanitize_string(b), false)
+                    } else if head.len() >= 7 {
                         let short: String = head.chars().take(7).collect();
-                        return format!("@{}", sanitize_string(&short));
-                    }
+                        (sanitize_string(&short), true)
+                    } else {
+                        (String::new(), false)
+                    };
+                    return Some(GitTitleInfo {
+                        repo_root: strip_win_verbatim(&repo_root),
+                        branch,
+                        detached,
+                    });
                 }
-                return String::new();
+                return None;
             }
         }
 
@@ -2143,7 +2336,20 @@ fn get_git_branch_fast(start_dir: &str) -> String {
             _ => break,
         }
     }
-    String::new()
+    None
+}
+
+fn get_git_branch_fast(start_dir: &str) -> String {
+    let Some(info) = probe_git_title_info(start_dir) else {
+        return String::new();
+    };
+    if info.branch.is_empty() {
+        String::new()
+    } else if info.detached {
+        format!("@{}", info.branch)
+    } else {
+        info.branch
+    }
 }
 
 fn get_git_cache_paths(repo_dir: &str) -> (PathBuf, PathBuf) {
@@ -3612,22 +3818,141 @@ fn sanitize_terminal_title(input: &str) -> String {
         .join(" ")
 }
 
-fn terminal_title_name(data: &JsonValue) -> String {
+fn format_folder_title(
+    dir: &str,
+    git: Option<&GitTitleInfo>,
+    cfg: &TitleNamingConfig,
+    home_dir: Option<&str>,
+    is_admin: bool,
+) -> String {
+    let raw_path = git
+        .map(|g| g.repo_root.as_str())
+        .filter(|p| !p.is_empty())
+        .unwrap_or(dir);
+    let stripped = raw_path
+        .trim()
+        .strip_prefix(r"\\?\")
+        .or_else(|| raw_path.trim().strip_prefix(r"\??\"))
+        .unwrap_or(raw_path.trim());
+    let mut path = stripped.replace('\\', "/");
+    while path.len() > 1 && path.ends_with('/') {
+        path.pop();
+    }
+    let norm_home = home_dir.map(|h| {
+        let mut s = h.trim().replace('\\', "/");
+        while s.len() > 1 && s.ends_with('/') {
+            s.pop();
+        }
+        s
+    });
+    if let Some(ref home) = norm_home {
+        if !home.is_empty() {
+            if path == "~" {
+                path = home.clone();
+            } else if let Some(rest) = path.strip_prefix("~/") {
+                path = format!("{home}/{rest}");
+            }
+        }
+    }
+    if path.is_empty() {
+        return String::new();
+    }
+
+    let key = path.to_lowercase();
+    let exact_alias = cfg
+        .aliases
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v.as_str());
+
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let mut label = if parts.len() > 2 {
+        format!("{} \u{203A} {}", parts[parts.len() - 2], parts[parts.len() - 1])
+    } else if !parts.is_empty() {
+        parts.join(" \u{203A} ")
+    } else {
+        path.clone()
+    };
+    if let Some((parent, _)) = path.rsplit_once('/') {
+        if let Some(last) = parts.last() {
+            let parent_key = parent.to_lowercase();
+            if let Some((_, parent_alias)) = cfg.aliases.iter().find(|(k, _)| *k == parent_key) {
+                label = format!("{parent_alias} \u{203A} {last}");
+            }
+        }
+    }
+    if let Some(alias) = exact_alias {
+        label = alias.to_string();
+    }
+
+    let prefix = if is_admin {
+        "[ADMIN] ".to_string()
+    } else {
+        let mut icon = "\u{1F5C0}";
+        if norm_home
+            .as_deref()
+            .is_some_and(|h| !h.is_empty() && h.to_lowercase() == key)
+        {
+            icon = "\u{2302}";
+        } else if key.starts_with("//") && !key.starts_with("//?/") && !key.starts_with("//./") {
+            icon = "\u{1F5A7}";
+        }
+        let mut matched_len = 0usize;
+        for (root, candidate) in &cfg.icons {
+            if root.len() > matched_len
+                && (key == *root
+                    || (key.starts_with(root.as_str())
+                        && key.as_bytes().get(root.len()) == Some(&b'/')))
+            {
+                icon = candidate.as_str();
+                matched_len = root.len();
+            }
+        }
+        format!("{icon} ")
+    };
+
+    let suffix = match git {
+        Some(g) if !g.branch.is_empty() => {
+            if g.detached {
+                format!(" \u{00B7} {}", g.branch)
+            } else {
+                let branch = cfg
+                    .branches
+                    .iter()
+                    .find(|(k, _)| *k == g.branch)
+                    .map(|(_, v)| v.as_str())
+                    .unwrap_or_else(|| {
+                        g.branch
+                            .rsplit('/')
+                            .next()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or(&g.branch)
+                    });
+                format!(" \u{00B7} \u{2387} {branch}")
+            }
+        }
+        _ => String::new(),
+    };
+
+    sanitize_terminal_title(&format!("{prefix}{label}{suffix}"))
+}
+
+fn terminal_title_name(data: &JsonValue, cfg: &TitleNamingConfig) -> String {
     let conv_title = sanitize_terminal_title(
         data.get("conversation_title").and_then(|v| v.as_str()).unwrap_or(""),
     );
     if !conv_title.is_empty() {
         return truncate_title(&conv_title, 60);
     }
-    let dir = sanitize_terminal_title(&extract_dir(data));
-    if !dir.is_empty() {
-        let leaf = dir
-            .split(|c| c == '\\' || c == '/')
-            .filter(|p| !p.is_empty())
-            .last()
-            .unwrap_or(dir.as_str());
-        if !leaf.is_empty() {
-            return truncate_title(leaf, 60);
+    let dir = extract_dir(data);
+    if !dir.trim().is_empty() {
+        let git = probe_git_title_info(&dir);
+        let home = env::var("USERPROFILE").or_else(|_| env::var("HOME")).ok();
+        // Keep unit tests deterministic even when cargo test runs in an elevated shell.
+        let is_admin = !cfg!(test) && is_process_elevated();
+        let formatted = format_folder_title(&dir, git.as_ref(), cfg, home.as_deref(), is_admin);
+        if !formatted.is_empty() {
+            return truncate_title(&formatted, 60);
         }
     }
     "Antigravity".to_string()
@@ -3716,11 +4041,11 @@ fn run() {
             let payload =
                 JsonParser::parse(&input_json).unwrap_or_else(|_| JsonValue::Object(Vec::new()));
             if cfg.action_mode == ActionMode::Title {
-                write_stdout_line(&title::prepare(&payload, cfg.watch_agy));
+                write_stdout_line(&title::prepare(&payload, cfg.watch_agy, &cfg.title_naming));
                 return;
             }
             if cfg.set_title {
-                let title = title::prepare(&payload, cfg.watch_agy);
+                let title = title::prepare(&payload, cfg.watch_agy, &cfg.title_naming);
                 set_terminal_title(&title);
             }
             let rendered = render_status_line(&payload, &cfg, &theme);
@@ -3932,7 +4257,7 @@ mod tests {
         ).unwrap();
         assert_eq!(resolve_terminal_title(&data), "[ / ] Fix auth review");
         let invisible = JsonParser::parse(r#"{"conversation_title":"\u202e\u2069","cwd":"/work/demo"}"#).unwrap();
-        assert_eq!(resolve_terminal_title(&invisible), "demo");
+        assert_eq!(resolve_terminal_title(&invisible), "\u{1F5C0} work \u{203A} demo");
         let long = JsonParser::parse(&format!(
             r#"{{"agent_state":"working","conversation_title":"{}"}}"#, "界".repeat(80),
         )).unwrap();
@@ -3952,7 +4277,7 @@ mod tests {
 
         let without_title =
             JsonParser::parse(r#"{"workspace":{"current_dir":"C:\\Work\\demo"}}"#).unwrap();
-        assert_eq!(resolve_terminal_title(&without_title), "demo");
+        assert_eq!(resolve_terminal_title(&without_title), "\u{1F5C0} Work \u{203A} demo");
 
         let empty = JsonParser::parse(r#"{}"#).unwrap();
         assert_eq!(resolve_terminal_title(&empty), "Antigravity");
@@ -3961,6 +4286,77 @@ mod tests {
         let truncated = truncate_title(long_cjk, 20);
         assert!(truncated.ends_with('\u{2026}'));
         assert!(display_width(&truncated) <= 20);
+    }
+
+    #[test]
+    fn test_folder_title_omp_style_and_toml_config() {
+        let mut cfg = Config::default();
+        cfg.apply_toml(
+            r#"
+[title.icons]
+"C:\\Windows" = "⚙︎"
+"c:/users/me/onedrive" = "☁︎"
+"c:/users/me/onedrive/special" = "▦"
+
+[title.aliases]
+"c:/users/me/onedrive" = "OneDrive"
+"c:/users/me/work/dmp" = "DMP"
+
+[title.branches]
+"asc/mft/214239-zj1-prod-enablement" = "214239-zj1-prod"
+"#,
+        );
+        let naming = &cfg.title_naming;
+        let home = Some(r"C:\Users\me");
+
+        // Home, UNC, longest-prefix icon, exact alias, parent alias
+        assert_eq!(
+            format_folder_title(r"C:\Users\me", None, naming, home, false),
+            "⌂ Users › me"
+        );
+        assert_eq!(
+            format_folder_title(r"\\fileserver\share\docs", None, naming, home, false),
+            "🖧 share › docs"
+        );
+        assert_eq!(
+            format_folder_title(r"C:\Users\me\OneDrive\Notes", None, naming, home, false),
+            "☁︎ OneDrive › Notes"
+        );
+        assert_eq!(
+            format_folder_title(r"C:\Users\me\OneDrive\special\sub", None, naming, home, false),
+            "▦ special › sub"
+        );
+
+        // Git branch: manual alias, Option B slash stripping, detached HEAD, admin prefix
+        let git_aliased = GitTitleInfo {
+            repo_root: r"C:\Users\me\work\dmp".to_string(),
+            branch: "asc/mft/214239-zj1-prod-enablement".to_string(),
+            detached: false,
+        };
+        assert_eq!(
+            format_folder_title(r"C:\Users\me\work\dmp\src", Some(&git_aliased), naming, home, false),
+            "🗀 DMP · ⎇ 214239-zj1-prod"
+        );
+
+        let git_slash = GitTitleInfo {
+            repo_root: r"C:\Users\me\work\dmp".to_string(),
+            branch: "feat/auth/login-fix".to_string(),
+            detached: false,
+        };
+        assert_eq!(
+            format_folder_title(r"C:\Users\me\work\dmp", Some(&git_slash), naming, home, false),
+            "🗀 DMP · ⎇ login-fix"
+        );
+
+        let git_detached = GitTitleInfo {
+            repo_root: r"C:\Users\me\work\dmp".to_string(),
+            branch: "bf1e15b".to_string(),
+            detached: true,
+        };
+        assert_eq!(
+            format_folder_title(r"C:\Users\me\work\dmp", Some(&git_detached), naming, home, true),
+            "[ADMIN] DMP · bf1e15b"
+        );
     }
 
     #[cfg(windows)]
