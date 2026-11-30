@@ -723,7 +723,7 @@ mod win_watch {
     }
 }
 
-const SCRIPT_VERSION: &str = "2.0.8";
+const SCRIPT_VERSION: &str = "2.0.9";
 const GIT_CACHE_TTL_MS: i64 = 5_000;
 const GIT_CACHE_MAX_STALE_MS: i64 = 10 * 60 * 1_000;
 const GIT_REFRESH_TIMEOUT_MS: u64 = 10_000;
