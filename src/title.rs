@@ -1,7 +1,9 @@
 use super::{sanitize_json_str, terminal_title_name, truncate_title, JsonValue, TitleNamingConfig};
 
-const FRAME_MS: u64 = 1_000;
+const SPINNER_FRAME_MS: u64 = 250;
+const ATTENTION_FRAME_MS: u64 = 1_000;
 const DONE_MS: u64 = 5_000;
+const SPINNER_FRAMES: [&str; 4] = ["[ - ]", "[ \\ ]", "[ | ]", "[ / ]"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
@@ -59,11 +61,14 @@ impl Status {
     }
 
     #[cfg(any(windows, test))]
-    fn animated(self) -> bool {
-        matches!(
-            self,
-            Self::Working | Self::Starting | Self::SigningIn | Self::Background | Self::Attention
-        )
+    fn frame_ms(self) -> Option<u64> {
+        match self {
+            Self::Working | Self::Starting | Self::SigningIn | Self::Background => {
+                Some(SPINNER_FRAME_MS)
+            }
+            Self::Attention => Some(ATTENTION_FRAME_MS),
+            _ => None,
+        }
     }
 }
 
@@ -127,19 +132,19 @@ impl TitleState {
 
     fn render(&self, now_ms: u64) -> String {
         let elapsed = now_ms.saturating_sub(self.since_ms);
-        let second_frame = (elapsed / FRAME_MS) % 2 == 1;
-        let working = if second_frame { "[ \\ ]" } else { "[ / ]" };
         let prefix = match self.status {
-            Status::Working | Status::Starting | Status::SigningIn | Status::Background => working,
+            Status::Working | Status::Starting | Status::SigningIn | Status::Background => {
+                SPINNER_FRAMES[((elapsed / SPINNER_FRAME_MS) as usize) % SPINNER_FRAMES.len()]
+            }
             Status::Attention => {
-                if second_frame {
-                    "[ . ]"
+                if (elapsed / ATTENTION_FRAME_MS) % 2 == 1 {
+                    "[ · ]"
                 } else {
                     "[ ! ]"
                 }
             }
             Status::Done if elapsed < DONE_MS => "[ ✓ ]",
-            Status::Error => "[ x ]",
+            Status::Error => "[ × ]",
             _ => "",
         };
         if prefix.is_empty() {
@@ -152,8 +157,8 @@ impl TitleState {
     #[cfg(any(windows, test))]
     fn next_tick_ms(&self, now_ms: u64) -> Option<u64> {
         let elapsed = now_ms.saturating_sub(self.since_ms);
-        if self.status.animated() {
-            Some(FRAME_MS - elapsed % FRAME_MS)
+        if let Some(step) = self.status.frame_ms() {
+            Some(step - elapsed % step)
         } else if self.status == Status::Done && elapsed < DONE_MS {
             Some(DONE_MS - elapsed)
         } else {
@@ -534,20 +539,22 @@ mod tests {
     #[test]
     fn fixed_frames_survive_callbacks_and_state_changes() {
         let working = TitleState::update(None, &payload("working", "A"), 100);
-        assert_eq!(working.render(1099), "[ / ] Session A");
-        assert_eq!(working.render(1100), "[ \\ ] Session A");
-        let working = TitleState::update(Some(&working), &payload("tool_use", "A"), 1500);
-        assert_eq!(working.render(2099), "[ \\ ] Session A");
-        assert_eq!(working.render(2100), "[ / ] Session A");
-        assert_eq!(working.next_tick_ms(1500), Some(600));
+        assert_eq!(working.render(349), "[ - ] Session A");
+        assert_eq!(working.render(350), "[ \\ ] Session A");
+        let working = TitleState::update(Some(&working), &payload("tool_use", "A"), 600);
+        assert_eq!(working.render(849), "[ | ] Session A");
+        assert_eq!(working.render(850), "[ / ] Session A");
+        assert_eq!(working.render(1100), "[ - ] Session A");
+        assert_eq!(working.next_tick_ms(650), Some(200));
         let pending = JsonParser::parse(
             r#"{"conversation_id":"A","agent_state":"error","tool_confirmation_pending":true}"#,
         )
         .unwrap();
         let attention = TitleState::update(Some(&working), &pending, 1600);
         assert_eq!(attention.render(2599), "[ ! ] Antigravity");
-        assert_eq!(attention.render(2600), "[ . ] Antigravity");
+        assert_eq!(attention.render(2600), "[ · ] Antigravity");
         assert_eq!(attention.render(3600), "[ ! ] Antigravity");
+        assert_eq!(attention.next_tick_ms(1650), Some(950));
     }
 
     #[test]
@@ -563,7 +570,7 @@ mod tests {
         let repeat = TitleState::update(Some(&done), &idle, 9000);
         assert_eq!(repeat.render(9000), "Session A");
         let restart = TitleState::update(Some(&done), &payload("working", "A"), 300);
-        assert_eq!(restart.render(300), "[ / ] Session A");
+        assert_eq!(restart.render(300), "[ - ] Session A");
     }
 
     #[test]
@@ -572,7 +579,7 @@ mod tests {
         let other = TitleState::update(Some(&working), &payload("idle", "B"), 100);
         assert_eq!(other.render(100), "Session B");
         let error = TitleState::update(Some(&working), &payload("error", "A"), 100);
-        assert_eq!(error.render(100), "[ x ] Session A");
+        assert_eq!(error.render(100), "[ × ] Session A");
         assert_eq!(error.next_tick_ms(100), None);
         let recovered = TitleState::update(Some(&error), &payload("idle", "A"), 200);
         assert_eq!(recovered.render(200), "Session A");
