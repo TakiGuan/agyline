@@ -61,15 +61,15 @@ Titles keep the conversation name, falling back to the workspace directory or `A
 | State | Prefix |
 | :--- | :--- |
 | Tool confirmation pending, before any other state | `[ ! ]` ↔ `[ · ]` |
-| Working, using tools, or reviewing | `[ - ]` → `[ \ ]` → `[ \| ]` → `[ / ]` |
-| Initializing or authenticating | `[ - ]` → `[ \ ]` → `[ \| ]` → `[ / ]` |
-| Idle with running background tasks or subagents | `[ - ]` → `[ \ ]` → `[ \| ]` → `[ / ]` |
+| Working, using tools, or reviewing | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
+| Initializing or authenticating | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
+| Idle with running background tasks or subagents | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
 | Work or confirmation changes to idle, with no background work | `[ ✓ ]` for five seconds, then no prefix |
 | Initial idle or idle after an error | No prefix |
 | Error | `[ × ]`, cleared on the next state change |
 | Missing or unknown state | No prefix |
 
-For example: `[ - ] Fix authentication` spins through `[ \ ]`, `[ | ]`, and `[ / ]`. When work ends, it becomes `[ ✓ ] Fix authentication`, then `Fix authentication` after five seconds. Repeated idle callbacks do not extend the completion indicator. A new conversation starts with fresh state. The completion badge means agy returned to idle, including after cancellation, rather than asserting that the task or its tests succeeded.
+For example: `[ ◐ ] Fix authentication` spins through `[ ◓ ]`, `[ ◑ ]`, and `[ ◒ ]`. When work ends, it becomes `[ ✓ ] Fix authentication`, then `Fix authentication` after five seconds. Repeated idle callbacks do not extend the completion indicator. A new conversation starts with fresh state. The completion badge means agy returned to idle, including after cancellation, rather than asserting that the task or its tests succeeded.
 
 Working spinner frames advance every 250 ms (one second per full rotation), while confirmation alerts alternate every 1,000 ms. The existing Windows watcher handles animation in its wait loop, with no additional resident process or animation thread. Callbacks hand off small state files under the user's temporary directory, keyed by agy's process ID and creation time. The watcher checks that identity before attaching to each console and removes stale session files. The `--title` path skips Git lookups.
 

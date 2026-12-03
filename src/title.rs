@@ -3,7 +3,7 @@ use super::{sanitize_json_str, terminal_title_name, truncate_title, JsonValue, T
 const SPINNER_FRAME_MS: u64 = 250;
 const ATTENTION_FRAME_MS: u64 = 1_000;
 const DONE_MS: u64 = 5_000;
-const SPINNER_FRAMES: [&str; 4] = ["[ - ]", "[ \\ ]", "[ | ]", "[ / ]"];
+const SPINNER_FRAMES: [&str; 4] = ["[ ◐ ]", "[ ◓ ]", "[ ◑ ]", "[ ◒ ]"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
@@ -539,12 +539,12 @@ mod tests {
     #[test]
     fn fixed_frames_survive_callbacks_and_state_changes() {
         let working = TitleState::update(None, &payload("working", "A"), 100);
-        assert_eq!(working.render(349), "[ - ] Session A");
-        assert_eq!(working.render(350), "[ \\ ] Session A");
+        assert_eq!(working.render(349), "[ ◐ ] Session A");
+        assert_eq!(working.render(350), "[ ◓ ] Session A");
         let working = TitleState::update(Some(&working), &payload("tool_use", "A"), 600);
-        assert_eq!(working.render(849), "[ | ] Session A");
-        assert_eq!(working.render(850), "[ / ] Session A");
-        assert_eq!(working.render(1100), "[ - ] Session A");
+        assert_eq!(working.render(849), "[ ◑ ] Session A");
+        assert_eq!(working.render(850), "[ ◒ ] Session A");
+        assert_eq!(working.render(1100), "[ ◐ ] Session A");
         assert_eq!(working.next_tick_ms(650), Some(200));
         let pending = JsonParser::parse(
             r#"{"conversation_id":"A","agent_state":"error","tool_confirmation_pending":true}"#,
@@ -570,7 +570,7 @@ mod tests {
         let repeat = TitleState::update(Some(&done), &idle, 9000);
         assert_eq!(repeat.render(9000), "Session A");
         let restart = TitleState::update(Some(&done), &payload("working", "A"), 300);
-        assert_eq!(restart.render(300), "[ - ] Session A");
+        assert_eq!(restart.render(300), "[ ◐ ] Session A");
     }
 
     #[test]

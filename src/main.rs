@@ -723,7 +723,7 @@ mod win_watch {
     }
 }
 
-const SCRIPT_VERSION: &str = "2.0.10";
+const SCRIPT_VERSION: &str = "2.0.11";
 const GIT_CACHE_TTL_MS: i64 = 5_000;
 const GIT_CACHE_MAX_STALE_MS: i64 = 10 * 60 * 1_000;
 const GIT_REFRESH_TIMEOUT_MS: u64 = 10_000;
@@ -4215,11 +4215,11 @@ mod tests {
     #[test]
     fn test_terminal_title_states_and_attention_priority() {
         for (state, prefix) in [
-            ("working", "[ - ]"),
-            ("tool_use", "[ - ]"),
-            ("reviewing", "[ - ]"),
-            ("initializing", "[ - ]"),
-            ("authenticating", "[ - ]"),
+            ("working", "[ ◐ ]"),
+            ("tool_use", "[ ◐ ]"),
+            ("reviewing", "[ ◐ ]"),
+            ("initializing", "[ ◐ ]"),
+            ("authenticating", "[ ◐ ]"),
             ("idle", ""),
             ("error", "[ × ]"),
         ] {
@@ -4242,7 +4242,7 @@ mod tests {
             r#"{"agent_state":"idle","subagents":[{"status":"running"}]}"#,
             r#"{"agent_state":"idle","subagents":[{"name":"worker"}]}"#,
         ] {
-            assert_eq!(resolve_terminal_title(&JsonParser::parse(raw).unwrap()), "[ - ] Antigravity");
+            assert_eq!(resolve_terminal_title(&JsonParser::parse(raw).unwrap()), "[ ◐ ] Antigravity");
         }
         let completed = JsonParser::parse(r#"{"agent_state":"idle","task_count":0,"subagents":[{"status":"completed"}]}"#).unwrap();
         assert_eq!(resolve_terminal_title(&completed), "Antigravity");
@@ -4255,14 +4255,14 @@ mod tests {
         let data = JsonParser::parse(
             r#"{"conversation_title":"  Fix\t\u001b[31mauth\u001b[0m\n\u202ereview\u2069\u009d\u001b]0;injected\u0007  ","agent_state":"working"}"#,
         ).unwrap();
-        assert_eq!(resolve_terminal_title(&data), "[ - ] Fix auth review");
+        assert_eq!(resolve_terminal_title(&data), "[ ◐ ] Fix auth review");
         let invisible = JsonParser::parse(r#"{"conversation_title":"\u202e\u2069","cwd":"/work/demo"}"#).unwrap();
         assert_eq!(resolve_terminal_title(&invisible), "\u{1F5C0} work \u{203A} demo");
         let long = JsonParser::parse(&format!(
             r#"{{"agent_state":"working","conversation_title":"{}"}}"#, "界".repeat(80),
         )).unwrap();
         let title = resolve_terminal_title(&long);
-        assert!(title.starts_with("[ - ] "));
+        assert!(title.starts_with("[ ◐ ] "));
         assert!(title.ends_with('\u{2026}'));
         assert!(display_width(&title) <= 60);
     }
