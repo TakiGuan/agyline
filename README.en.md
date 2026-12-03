@@ -4,7 +4,7 @@
 
 A fast, zero-dependency, Cometix-style native Rust status line for [Antigravity CLI](https://antigravity.google/docs/cli/statusline) (`agy`).
 
-![agyline v2.0.11 status line preview](assets/preview.png)
+![agyline v2.0.11 status line preview](assets/preview-v2.0.11.png)
 
 Rendered from the built-in `--preview` samples in v2.0.11, showing wide, medium, and narrow layouts.
 

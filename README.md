@@ -4,7 +4,7 @@
 
 为 [Antigravity CLI](https://antigravity.google/docs/cli/statusline)（`agy`）打造的原生 Rust 状态栏，采用 Cometix 风格，快速且零外部依赖。
 
-![agyline v2.0.11 状态栏预览](assets/preview.png)
+![agyline v2.0.11 状态栏预览](assets/preview-v2.0.11.png)
 
 由 v2.0.11 的内置 `--preview` 样例渲染，展示宽、中、窄三种终端布局。
 
