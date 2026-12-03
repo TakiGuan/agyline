@@ -1,31 +1,35 @@
 # agyline
 
-A fast, zero-dependency, Cometix-style native Rust status line for [Antigravity CLI](https://antigravity.google/docs/cli/statusline) (`agy`).
+**简体中文** | [English](README.en.md)
 
-![agyline preview](assets/preview.png)
+为 [Antigravity CLI](https://antigravity.google/docs/cli/statusline)（`agy`）打造的原生 Rust 状态栏，采用 Cometix 风格，快速且零外部依赖。
 
-## Features
+![agyline v2.0.11 状态栏预览](assets/preview.png)
 
-- **Zero external crates (`std` only)**: compiles offline in seconds into a ~520 KB single binary with sub-10 ms startup, built-in JSON & TOML parsers, and no script-runtime overhead.
-- **Cometix-style visual layout**:
-  - **Left**: active model (with per-family Nerd Font icons for Gemini, Claude, OpenAI/Codex, DeepSeek, Copilot) + reasoning effort, Vim mode, tool confirmation indicator, workspace directory, Git branch/status/ahead-behind, context usage, prompt cache hit ratio.
-  - **Right**: `cycle_mode` (`plan` / `auto` / `accept-edits`) with document, lightning, and pencil icons, live activity (running subagents, background tasks, artifacts), model-aware `5H` / `7D` rolling quota usage & reset countdown, estimated session cost.
-- **Zero-block Git SWR cache**: reads `.git/HEAD` directly on the render path and refreshes `git status` asynchronously in a detached background worker (using `CreateProcessW` with `bInheritHandles = FALSE` on Windows to avoid pipe hangs).
-- **4-step responsive layout**: gracefully shrinks right segments, then left segments, and wraps cleanly to two lines on narrow terminals.
-- **State-aware terminal titles**: `--title` prints a plain-text title for agy's native `title.command`. On Windows, the existing watcher animates working and action-required indicators once per second and clears the completion indicator after five seconds. Direct Windows console title sync remains available for existing configurations.
-- **Native terminal bell notifications on Windows**: work returning to idle, entering tool confirmation, and entering an error state each emit one BEL notification through the session's console. Repeated callbacks and animation frames do not repeat the notification.
-- **Windows orphan self-reaper & exit watcher**: one global background watcher waits on live `agy.exe` handles, title updates, and animation deadlines. It automatically reaps `0ms`-CPU `Suspended` orphaned copies (including hot-swap `.old.*` backups) whenever an `agy` session exits, then exits cleanly once the last `agy` closes. Process scans and periodic reaping keep their own slower schedules.
+由 v2.0.11 的内置 `--preview` 样例渲染，展示宽、中、窄三种终端布局。
 
-## Requirements
+## 功能
 
-- Rust toolchain (`cargo` / `rustc`, edition 2021)
-- A [Nerd Font](https://www.nerdfonts.com/) (v3.5+ recommended for native `nf-cod-claude` and `nf-cod-openai` glyphs), or pass `--classic` for plain Unicode fallback.
+- **零外部 crate，仅使用 `std`**：可离线编译为单个原生可执行文件，内置 JSON 和 TOML 解析器，无脚本运行时开销。
+- **Cometix 风格布局**：
+  - **左侧**：当前模型及推理强度，支持 Gemini、Claude、OpenAI/Codex、DeepSeek、Copilot 的专属 Nerd Font 图标，以及 Vim 模式、工具确认提示、工作目录、Git 分支与状态、领先或落后提交数、上下文用量和提示词缓存命中率。
+  - **右侧**：`cycle_mode`（`plan` / `auto` / `accept-edits`）及文档、闪电、方框编辑图标，实时活动（运行中的子代理、后台任务、产物数量），按模型区分的 `5H` / `7D` 滚动配额用量与重置倒计时，以及预估会话费用。
+- **非阻塞 Git SWR 缓存**：渲染时直接读取 `.git/HEAD`，独立后台进程异步刷新 `git status`。Windows 使用 `CreateProcessW` 并设置 `bInheritHandles = FALSE`，避免继承管道句柄导致挂起。
+- **四阶段响应式布局**：优先精简右侧信息，再精简左侧信息，窄终端下可换行显示。
+- **感知会话状态的终端标题**：`--title` 为 agy 原生 `title.command` 输出纯文本标题。Windows 后台监视进程每 250 毫秒更新工作动画，每秒切换待操作提示，完成标记在五秒后消失。也兼容原有的 Windows 控制台标题直接同步方式。
+- **Windows 原生终端铃声通知**：工作返回空闲、进入工具确认、进入错误状态时，各通过会话控制台发送一次 BEL 通知。重复回调和动画帧不会重复通知。
+- **Windows 孤儿进程回收与退出监视**：单个全局后台进程统一等待 `agy.exe` 退出、标题更新和动画时限。任一 agy 会话退出时，自动回收 CPU 时间为 `0ms` 且处于 `Suspended` 状态的孤儿副本，包括热替换留下的 `.old.*` 备份。最后一个 agy 退出后，监视进程也会退出。进程扫描和定期回收采用各自较低频率的调度。
 
-## Download Prebuilt Binaries
+## 环境要求
 
-Prebuilt binaries for Windows (`x86_64`), Linux (`x86_64`), and macOS (`arm64` / `x86_64`) are published on the [GitHub Releases](https://github.com/TakiGuan/agyline/releases) page along with `SHA256SUMS.txt`.
+- 从源码构建时需要 Rust 工具链（`cargo` / `rustc`，edition 2021）。
+- 安装 [Nerd Font](https://www.nerdfonts.com/)，建议使用 v3.5+，以支持原生 `nf-cod-claude` 和 `nf-cod-openai` 字形。也可使用 `--classic` 切换到普通 Unicode 符号。
 
-## Build from Source
+## 下载预编译版本
+
+[GitHub Releases](https://github.com/TakiGuan/agyline/releases) 提供 Windows（`x86_64`）、Linux（`x86_64`）和 macOS（`arm64` / `x86_64`）的预编译文件，以及 `SHA256SUMS.txt` 校验文件。
+
+## 从源码构建
 
 ```bash
 git clone https://github.com/TakiGuan/agyline.git
@@ -33,11 +37,11 @@ cd agyline
 cargo build --release
 ```
 
-Copy the compiled binary (`target/release/agyline.exe` on Windows or `target/release/agyline` on macOS/Linux) to a permanent location, for example `~/.antigravity/agyline.exe`.
+将编译产物复制到固定位置，例如 `~/.antigravity/agyline.exe`。Windows 产物为 `target/release/agyline.exe`，macOS/Linux 为 `target/release/agyline`。
 
-## Antigravity CLI Configuration
+## Antigravity CLI 配置
 
-Add `statusLine` and `title` to `~/.gemini/antigravity-cli/settings.json`:
+在 `~/.gemini/antigravity-cli/settings.json` 中添加 `statusLine` 和 `title`：
 
 ```json
 {
@@ -52,44 +56,44 @@ Add `statusLine` and `title` to `~/.gemini/antigravity-cli/settings.json`:
 }
 ```
 
-The native [title command](https://antigravity.google/docs/cli/title) receives the same JSON as the status line. `--no-title` disables the status line's direct Windows title writes. The title command supplies the current frame to agy, and the Windows watcher supplies subsequent frames between callbacks. On Linux and macOS, use the installed executable's path in both commands.
+原生[标题命令](https://antigravity.google/docs/cli/title)接收与状态栏相同的 JSON。`--no-title` 关闭状态栏对 Windows 标题的直接写入。标题命令向 agy 提供当前动画帧，Windows 后台监视进程在回调间隙继续更新后续帧。Linux 和 macOS 用户请将两处命令替换为实际安装的可执行文件路径。
 
-On Windows, use an installation path without spaces and leave the executable path unquoted in these command strings. With agy 1.5.18, embedded quotes can reach `cmd.exe` as literal escaped characters and cause a "not recognized" error. Keep the doubled backslashes required by JSON.
+Windows 下请使用不含空格的安装路径，且不要在上述命令字符串内给可执行文件路径额外加引号。在 agy 1.5.18 中，内嵌引号可能以转义后的字面字符传入 `cmd.exe`，导致“无法识别命令”错误。JSON 中的双反斜杠仍需保留。
 
-Titles keep the conversation name, falling back to the workspace directory or `Antigravity`. A status icon precedes the name, without a text label or separator:
+标题优先使用会话名称。没有会话名称时，显示带 Unicode 图标的目录标题，包含父目录、当前目录，以及可用的 Git 分支。可通过配置文件中的 `[title.icons]`、`[title.aliases]` 和 `[title.branches]` 自定义目录图标与别名。没有工作目录时，回退为 `Antigravity`。状态图标直接放在名称前，不附加文字标签或分隔符：
 
-| State | Prefix |
+| 状态 | 前缀 |
 | :--- | :--- |
-| Tool confirmation pending, before any other state | `[ ! ]` ↔ `[ · ]` |
-| Working, using tools, or reviewing | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
-| Initializing or authenticating | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
-| Idle with running background tasks or subagents | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
-| Work or confirmation changes to idle, with no background work | `[ ✓ ]` for five seconds, then no prefix |
-| Initial idle or idle after an error | No prefix |
-| Error | `[ × ]`, cleared on the next state change |
-| Missing or unknown state | No prefix |
+| 等待工具确认，优先于其他状态 | `[ ! ]` ↔ `[ · ]` |
+| 工作中、使用工具或审查中 | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
+| 初始化或认证中 | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
+| 空闲，但仍有运行中的后台任务或子代理 | `[ ◐ ]` → `[ ◓ ]` → `[ ◑ ]` → `[ ◒ ]` |
+| 工作或确认结束后转为空闲，且无后台工作 | 显示 `[ ✓ ]` 五秒，随后移除前缀 |
+| 初始空闲，或错误后的空闲 | 无前缀 |
+| 错误 | `[ × ]`，下次状态变化时清除 |
+| 缺失或未知状态 | 无前缀 |
 
-For example: `[ ◐ ] Fix authentication` spins through `[ ◓ ]`, `[ ◑ ]`, and `[ ◒ ]`. When work ends, it becomes `[ ✓ ] Fix authentication`, then `Fix authentication` after five seconds. Repeated idle callbacks do not extend the completion indicator. A new conversation starts with fresh state. The completion badge means agy returned to idle, including after cancellation, rather than asserting that the task or its tests succeeded.
+例如，`[ ◐ ] Fix authentication` 会依次切换为 `[ ◓ ]`、`[ ◑ ]` 和 `[ ◒ ]`。工作结束时显示 `[ ✓ ] Fix authentication`，五秒后变为 `Fix authentication`。重复的空闲回调不会延长完成标记的显示时间。新会话会重新初始化状态。完成标记仅表示 agy 已返回空闲，包括取消后的空闲，不代表任务或测试成功。
 
-Working spinner frames advance every 250 ms (one second per full rotation), while confirmation alerts alternate every 1,000 ms. The existing Windows watcher handles animation in its wait loop, with no additional resident process or animation thread. Callbacks hand off small state files under the user's temporary directory, keyed by agy's process ID and creation time. The watcher checks that identity before attaching to each console and removes stale session files. The `--title` path skips Git lookups.
+工作动画每 250 毫秒推进一帧，每秒旋转一周。工具确认提示每 1,000 毫秒切换一次。现有 Windows 监视进程在等待循环中处理动画，无需额外常驻进程或动画线程。回调通过用户临时目录中的小型状态文件传递信息，文件按 agy 进程 ID 和创建时间区分。监视进程在连接控制台前核对进程身份，并清理过期的会话文件。使用会话名称时跳过 Git 查询，目录标题回退会读取仓库和分支信息。
 
-The watcher also sends a single BEL (`U+0007`) when work returns to idle, tool confirmation first becomes pending, or the session enters an error state. It writes directly to the matching console, keeping captured status line and title output free of notification control characters. Initial idle and repeated callbacks do not ring. Pending notifications are consumed before delivery to avoid duplicates after a watcher restart, and notifications older than five seconds are discarded. A process interruption or an unavailable console can therefore drop a notification.
+工作返回空闲、首次等待工具确认或会话进入错误状态时，监视进程还会发送一次 BEL（`U+0007`）。通知直接写入对应控制台，不会混入捕获的状态栏或标题输出。初始空闲和重复回调不会触发铃声。为避免监视进程重启后重复通知，待发送通知会在投递前标记为已消费，超过五秒的通知会被丢弃。因此，进程中断或控制台不可用时，通知可能丢失。
 
-Windows Terminal controls the bell indicator and any sound or flashing through its existing settings, including `bellStyle`. agyline does not change those settings or track tab focus. The `[ ✓ ]` completion badge keeps its existing five-second lifetime, independently of the terminal's bell indicator.
+Windows Terminal 通过自身设置（包括 `bellStyle`）控制铃声指示、声音或闪烁。agyline 不修改这些设置，也不跟踪标签页焦点。`[ ✓ ]` 完成标记仍保持五秒显示时间，与终端铃声指示相互独立。
 
-Titles are sanitized, limited to 60 display columns including the prefix, and contain no ANSI styling, color emoji, or Nerd Font icons. Their appearance depends on the terminal's title font.
+标题会经过净化处理，总长度限制为 60 个显示列，包括状态前缀，且不包含 ANSI 样式。默认标题图标使用 Unicode 符号，无需 Nerd Font 字形，实际外观取决于终端标题字体。
 
-Linux, macOS, `--no-watch`, and calls outside an agy process tree use a static first frame and plain idle title. They do not track completion or emit bell notifications. Existing Windows configurations without `title.command` use the same animation and notifications through direct title sync unless `--no-title` or `title = false` is set. When replacing a running installation, restart its watcher or close all agy sessions before reopening them, so the new watcher code is loaded.
+Linux、macOS、使用 `--no-watch`，或不在 agy 进程树内运行时，只显示静态首帧，空闲时不带状态前缀，也不跟踪完成状态或发送铃声通知。未配置 `title.command` 的原有 Windows 配置仍可通过直接标题同步获得相同的动画和通知，除非设置了 `--no-title` 或 `title = false`。替换正在运行的安装版本后，需要重启其监视进程，或关闭所有 agy 会话后重新打开，以加载新版监视代码。
 
-## Configuration File (Optional)
+## 配置文件（可选）
 
-`agyline` works out of the box with zero configuration. If you want to customize watcher timing, Git cache TTL, or visible segments without a long CLI command, generate a TOML config next to the binary:
+`agyline` 无需配置即可使用。如需自定义监视间隔、Git 缓存有效期或显示内容，可在可执行文件旁生成 TOML 配置，避免在命令行中堆叠参数：
 
 ```bash
 agyline --init-config
 ```
 
-On startup, `agyline` looks beside its own executable for `<exe_stem>.toml` first (for example `statusline.toml` when renamed to `statusline.exe`), then `agyline.toml`. Precedence is **CLI flags > TOML config > built-in defaults**.
+启动时，`agyline` 优先查找可执行文件旁的 `<exe_stem>.toml`，例如将程序重命名为 `statusline.exe` 后对应 `statusline.toml`，其次查找 `agyline.toml`。优先级为 **命令行参数 > TOML 配置 > 内置默认值**。
 
 ```toml
 glyphs = "nerd"          # "nerd" | "classic"
@@ -127,32 +131,33 @@ quota = true
 cost = true
 ```
 
-## CLI Flags
+## 命令行参数
 
-| Flag | Description |
+| 参数 | 说明 |
 | :--- | :--- |
-| `--classic`, `--no-nerdfont` | Use plain Unicode symbols instead of Nerd Font glyphs |
-| `--dir-style name\|parent\|tilde` | Directory display style (default: `name`) |
-| `--quota-mode used\|remaining` | Show quota as used % (default) or remaining % |
-| `--fast-git` | Read `.git/HEAD` only and skip background `git status` |
-| `--title` | Print a plain-text state-aware title from stdin JSON for agy's `title.command` |
-| `--no-title` | Disable direct Windows title sync during status line rendering |
-| `--no-watch` | Disable the single-instance Windows `agy.exe` exit watcher |
-| `--no-model`, `--no-dir`, `--no-git`, `--no-context`, `--no-cache` | Hide individual left segments |
-| `--no-mode`, `--no-vim`, `--no-activity`, `--no-quota`, `--no-cost` | Hide individual right segments |
-| `--init-config` | Write a commented default `.toml` config file beside the binary |
-| `--preview [--width N]` | Render sample payloads at wide, medium, and narrow widths |
-| `--legend` | Print segment legend and available flags |
-| `--version` | Print version string |
+| `--classic`, `--no-nerdfont` | 使用普通 Unicode 符号替代 Nerd Font 字形 |
+| `--dir-style name\|parent\|tilde` | 目录显示方式，默认为 `name` |
+| `--quota-mode used\|remaining` | 显示已用配额百分比（默认）或剩余配额百分比 |
+| `--fast-git` | 仅读取 `.git/HEAD`，跳过后台 `git status` |
+| `--title` | 从标准输入 JSON 生成感知状态的纯文本标题，供 agy 的 `title.command` 使用 |
+| `--no-title` | 渲染状态栏时不直接同步 Windows 标题 |
+| `--no-watch` | 禁用 Windows 单实例 `agy.exe` 退出监视进程 |
+| `--no-model`, `--no-dir`, `--no-git`, `--no-context`, `--no-cache` | 隐藏对应的左侧信息段 |
+| `--no-mode`, `--no-activity`, `--no-quota`, `--no-cost` | 隐藏对应的右侧信息段 |
+| `--no-vim` | 隐藏 CLI 传入的 Vim 模式前缀，例如 NORMAL 模式的 `[N]` |
+| `--init-config` | 在可执行文件旁创建带注释的默认 `.toml` 配置 |
+| `--preview [--width N]` | 使用样例数据展示宽、中、窄三种布局 |
+| `--legend` | 输出各信息段图例和可用参数 |
+| `--version` | 输出版本信息 |
 
-Set `NO_COLOR=1` to disable ANSI color output.
+设置 `NO_COLOR=1` 可禁用 ANSI 颜色输出。
 
-## Acknowledgements
+## 致谢
 
-- Visual design inspired by [Haleclipse/CCometixLine](https://github.com/Haleclipse/CCometixLine).
-- Antigravity CLI payload conventions informed by [weby-homelab/antigravity-cli-statusline](https://github.com/weby-homelab/antigravity-cli-statusline) and the official Antigravity CLI documentation.
-- Inspired by discussions and community sharing on [LINUX DO](https://linux.do).
+- 视觉设计参考 [Haleclipse/CCometixLine](https://github.com/Haleclipse/CCometixLine)。
+- Antigravity CLI 数据格式参考 [weby-homelab/antigravity-cli-statusline](https://github.com/weby-homelab/antigravity-cli-statusline) 和 Antigravity CLI 官方文档。
+- 感谢 [LINUX DO](https://linux.do) 社区的讨论与分享。
 
-## License
+## 许可证
 
 [MIT](LICENSE)

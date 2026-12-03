@@ -3763,12 +3763,12 @@ fn print_legend(t: &Theme) {
 fn print_preview(cfg: &Config, t: &Theme) {
     let samples = [
         (
-            "Wide (140 cols) - Active session with quota & cost",
+            "Wide (150 cols) - Active session with quota & cost",
             r#"{"cwd":"C:\\Users\\dev\\projects\\demo","model":{"id":"Gemini 4 Neon (High)","display_name":"Gemini 4 Neon (High)","effort":"high"},"workspace":{"current_dir":"C:\\Users\\dev\\projects\\demo"},"context_window":{"total_input_tokens":88244,"total_output_tokens":61074,"context_window_size":1048576,"used_percentage":14.24,"current_usage":{"input_tokens":63382,"output_tokens":346,"cache_creation_input_tokens":0,"cache_read_input_tokens":20857}},"quota":{"gemini-5h":{"remaining_fraction":0.60,"reset_in_seconds":8700},"gemini-weekly":{"remaining_fraction":0.78,"reset_in_seconds":576000}},"vcs":{"type":"git","branch":"main","dirty":true},"cycle_mode":"plan","subagents":[{"name":"research","status":"running"},{"name":"test","status":"completed"}],"task_count":1,"artifact_count":2,"cost":{"total_usd":0.4213,"subagent_usd":0,"estimated":true},"terminal_width":150}"#,
         ),
         (
             "Medium (105 cols) - Third-party model with 5h + weekly quota & high context",
-            r#"{"cwd":"C:\\Users\\dev\\Work\\app","model":{"id":"claude-opus-4-6","display_name":"Opus 4.6","effort":"xhigh"},"workspace":{"current_dir":"C:\\Users\\dev\\Work\\app"},"context_window":{"total_input_tokens":124000,"context_window_size":200000,"used_percentage":62,"current_usage":{"input_tokens":4000,"output_tokens":500,"cache_creation_input_tokens":1000,"cache_read_input_tokens":95000}},"quota":{"3p-5h":{"remaining_fraction":0.22,"reset_in_seconds":11520},"3p-weekly":{"remaining_fraction":0.78,"reset_in_seconds":420000}},"vcs":{"type":"git","branch":"feat/statusline","dirty":false},"vim":{"mode":"NORMAL"},"cost":{"total_usd":1.28,"subagent_usd":0.14,"estimated":false},"terminal_width":105}"#,
+            r#"{"cwd":"C:\\Users\\dev\\Work\\app","model":{"id":"claude-opus-4-6","display_name":"Opus 4.6","effort":"xhigh"},"workspace":{"current_dir":"C:\\Users\\dev\\Work\\app"},"context_window":{"total_input_tokens":124000,"context_window_size":200000,"used_percentage":62,"current_usage":{"input_tokens":4000,"output_tokens":500,"cache_creation_input_tokens":1000,"cache_read_input_tokens":95000}},"quota":{"3p-5h":{"remaining_fraction":0.22,"reset_in_seconds":11520},"3p-weekly":{"remaining_fraction":0.78,"reset_in_seconds":420000}},"vcs":{"type":"git","branch":"feat/statusline","dirty":false},"cost":{"total_usd":1.28,"subagent_usd":0.14,"estimated":false},"terminal_width":105}"#,
         ),
         (
             "Narrow (78 cols) - Graceful shrink & wrap",
