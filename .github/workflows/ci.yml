@@ -20,3 +20,10 @@ jobs:
         run: cargo test --verbose
       - name: Build release binary
         run: cargo build --release --verbose
+      - name: Test Windows installer and callbacks
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tests/install-windows.ps1
+      - name: Test Unix installer
+        if: runner.os != 'Windows'
+        run: sh tests/install-unix.sh

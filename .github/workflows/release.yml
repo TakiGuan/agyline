@@ -73,14 +73,28 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
+      - name: Prepare versioned installers
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9A-Za-z._-]+$ ]]
+          for script in install.sh install.ps1; do
+            sed "s/@RELEASE_TAG@/$RELEASE_TAG/g" "scripts/$script" > "artifacts/$script"
+            if grep -q '@RELEASE_TAG@' "artifacts/$script"; then
+              echo "Unresolved release tag in $script" >&2
+              exit 1
+            fi
+          done
+
       - name: Generate SHA256 checksums
         working-directory: artifacts
-        run: sha256sum agyline-* > SHA256SUMS.txt
+        run: sha256sum agyline-* install.sh install.ps1 > SHA256SUMS.txt
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -89,3 +103,5 @@ jobs:
           files: |
             artifacts/agyline-*
             artifacts/SHA256SUMS.txt
+            artifacts/install.sh
+            artifacts/install.ps1

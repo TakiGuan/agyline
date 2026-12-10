@@ -8,6 +8,26 @@
 
 由 v2.0.11 的内置 `--preview` 样例渲染，展示宽、中、窄三种终端布局。
 
+## 一键安装
+
+首次安装请运行对应平台的命令，然后重启 `agy`。**Windows 升级前请先关闭所有 `agy` 会话**，再运行同一条命令。Windows PowerShell 5.1 需要启用 TLS 1.2 才能下载脚本。
+
+**Windows PowerShell (x64)**
+
+```powershell
+& ([scriptblock]::Create((New-Object Net.WebClient).DownloadString('https://github.com/TakiGuan/agyline/releases/latest/download/install.ps1')))
+```
+
+**macOS (Intel / Apple Silicon) · Linux (x64, glibc)**
+
+```sh
+(script=$(curl -fsSL https://github.com/TakiGuan/agyline/releases/latest/download/install.sh) && sh -c "$script")
+```
+
+脚本校验同一 Release 的 SHA256，安装到 `~/.antigravity`，并配置状态栏和标题。可用 `AGYLINE_INSTALL_DIR` 指定安装目录。Windows 遇到带空格的路径会尝试使用系统短路径；系统未提供短路径时通过 PowerShell 调用程序。
+
+修改已有 `settings.json` 前会在同目录生成逐字节备份。配置相同时跳过写入，已有其他命令时提示如何显式替换。安装输出包含可复制的恢复命令，只撤销这次接入涉及的字段，保留后来添加的设置。首次创建配置时，恢复会移除新增字段并保留 JSON 文件。
+
 ## 功能
 
 - **零外部 crate，仅使用 `std`**：可离线编译为单个原生可执行文件，内置 JSON 和 TOML 解析器，无脚本运行时开销。
@@ -22,7 +42,7 @@
 
 ## 环境要求
 
-- 从源码构建时需要 Rust 工具链（`cargo` / `rustc`，edition 2021）。
+- 从源码构建时需要 Rust 1.89+ 工具链（`cargo` / `rustc`，edition 2021）。
 - 安装 [Nerd Font](https://www.nerdfonts.com/)，建议使用 v3.5+，以支持原生 `nf-cod-claude` 和 `nf-cod-openai` 字形。也可使用 `--classic` 切换到普通 Unicode 符号。
 
 ## 下载预编译版本
@@ -145,6 +165,8 @@ cost = true
 | `--no-model`, `--no-dir`, `--no-git`, `--no-context`, `--no-cache` | 隐藏对应的左侧信息段 |
 | `--no-mode`, `--no-activity`, `--no-quota`, `--no-cost` | 隐藏对应的右侧信息段 |
 | `--no-vim` | 隐藏 CLI 传入的 Vim 模式前缀，例如 NORMAL 模式的 `[N]` |
+| `--configure [--replace]` | 配置状态栏和标题。替换现有命令需显式指定 `--replace`，修改前自动备份 |
+| `--restore <backup\|--new>` | 从备份恢复本次修改的字段。首次创建配置时使用 `--new` 移除新增字段 |
 | `--init-config` | 在可执行文件旁创建带注释的默认 `.toml` 配置 |
 | `--preview [--width N]` | 使用样例数据展示宽、中、窄三种布局 |
 | `--legend` | 输出各信息段图例和可用参数 |

@@ -13,6 +13,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod configure;
 mod title;
 
 #[cfg(windows)]
@@ -1579,6 +1580,7 @@ struct JsonParser<'a> {
     bytes: &'a [u8],
     pos: usize,
     depth: usize,
+    strict_strings: bool,
 }
 
 impl<'a> JsonParser<'a> {
@@ -1588,6 +1590,7 @@ impl<'a> JsonParser<'a> {
             bytes: trimmed.as_bytes(),
             pos: 0,
             depth: 0,
+            strict_strings: false,
         };
         p.skip_ws();
         let val = p.parse_value()?;
@@ -1713,6 +1716,9 @@ impl<'a> JsonParser<'a> {
         }
         let s = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
             .map_err(|_| "invalid utf8 in escape")?;
+        if !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid hex escape");
+        }
         let v = u16::from_str_radix(s, 16).map_err(|_| "invalid hex escape")?;
         self.pos += 4;
         Ok(v)
@@ -1755,8 +1761,14 @@ impl<'a> JsonParser<'a> {
                                     if let Some(ch) = char::from_u32(cp) {
                                         out.push(ch);
                                     }
+                                } else if self.strict_strings {
+                                    return Err("invalid surrogate pair");
                                 }
+                            } else if self.strict_strings {
+                                return Err("missing low surrogate");
                             }
+                        } else if self.strict_strings && (0xDC00..=0xDFFF).contains(&u1) {
+                            return Err("unexpected low surrogate");
                         } else if let Some(ch) = char::from_u32(u1 as u32) {
                             out.push(ch);
                         }
@@ -3755,6 +3767,7 @@ fn print_legend(t: &Theme) {
         "  --no-mode, --no-vim, --no-activity (--no-subagents/--no-tasks/--no-artifacts)".to_string(),
         "  --no-quota, --no-cost, --no-title, --no-watch".to_string(),
         "  --title                       Print a plain-text title for agy title.command".to_string(),
+        "  --configure [--replace], --restore <backup|--new>".to_string(),
         "  --init-config, --preview [--width N], --legend, --version".to_string(),
     ];
     write_stdout_line(&lines.join("\n"));
@@ -4000,11 +4013,6 @@ fn init_sidecar_config() {
 }
 
 fn run() {
-    #[cfg(windows)]
-    unsafe {
-        SetConsoleOutputCP(65001);
-    }
-
     let cfg = Config::load_with_args(env::args().skip(1));
     let theme = Theme::new(cfg.use_classic, cfg.no_color);
 
@@ -4056,6 +4064,21 @@ fn run() {
 }
 
 fn main() {
+    #[cfg(windows)]
+    unsafe {
+        SetConsoleOutputCP(65001);
+    }
+
+    if matches!(
+        env::args_os().nth(1).as_deref().and_then(|v| v.to_str()),
+        Some("--configure" | "--restore")
+    ) {
+        if let Err(error) = configure::run() {
+            eprintln!("agyline: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Err(payload) = std::panic::catch_unwind(run) {
         let msg = if let Some(s) = payload.downcast_ref::<&str>() {
             (*s).to_string()

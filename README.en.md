@@ -8,6 +8,26 @@ A fast, zero-dependency, Cometix-style native Rust status line for [Antigravity 
 
 Rendered from the built-in `--preview` samples in v2.0.11, showing wide, medium, and narrow layouts.
 
+## Quick install
+
+For a first install, run the command for your platform, then restart `agy`. **Before upgrading on Windows, close all `agy` sessions**, then run the same command. Windows PowerShell 5.1 needs TLS 1.2 enabled to download the script.
+
+**Windows PowerShell (x64)**
+
+```powershell
+& ([scriptblock]::Create((New-Object Net.WebClient).DownloadString('https://github.com/TakiGuan/agyline/releases/latest/download/install.ps1')))
+```
+
+**macOS (Intel / Apple Silicon) · Linux (x64, glibc)**
+
+```sh
+(script=$(curl -fsSL https://github.com/TakiGuan/agyline/releases/latest/download/install.sh) && sh -c "$script")
+```
+
+The installer checks the archive against the same release’s SHA256 manifest, installs into `~/.antigravity`, and configures the status line and title. Set `AGYLINE_INSTALL_DIR` to choose another directory. On Windows, paths with spaces use the system short path when available. If unavailable, the callback runs via PowerShell.
+
+Before changing an existing `settings.json`, agyline saves a byte-for-byte backup alongside it. Matching settings are skipped. Existing custom commands require explicit replacement. The installer prints a restore command that rolls back the affected fields and preserves subsequently added settings. For a newly created configuration, restore removes the installed fields and leaves the JSON file in place.
+
 ## Features
 
 - **Zero external crates (`std` only)**: compiles offline into a single native binary, with built-in JSON & TOML parsers and no script-runtime overhead.
@@ -22,7 +42,7 @@ Rendered from the built-in `--preview` samples in v2.0.11, showing wide, medium,
 
 ## Requirements
 
-- Rust toolchain (`cargo` / `rustc`, edition 2021) when building from source
+- Rust 1.89+ toolchain (`cargo` / `rustc`, edition 2021) when building from source
 - A [Nerd Font](https://www.nerdfonts.com/) (v3.5+ recommended for native `nf-cod-claude` and `nf-cod-openai` glyphs), or pass `--classic` for plain Unicode fallback.
 
 ## Download Prebuilt Binaries
@@ -145,6 +165,8 @@ cost = true
 | `--no-model`, `--no-dir`, `--no-git`, `--no-context`, `--no-cache` | Hide individual left segments |
 | `--no-mode`, `--no-activity`, `--no-quota`, `--no-cost` | Hide individual right segments |
 | `--no-vim` | Hide the Vim mode prefix, such as `[N]` for NORMAL, when the CLI supplies a Vim mode |
+| `--configure [--replace]` | Configure the status line and title. Replacing existing commands requires `--replace`. Existing settings are backed up before changes |
+| `--restore <backup\|--new>` | Restore the affected fields from a backup. Use `--new` to remove fields added to a newly created configuration |
 | `--init-config` | Write a commented default `.toml` config file beside the binary |
 | `--preview [--width N]` | Render sample payloads at wide, medium, and narrow widths |
 | `--legend` | Print segment legend and available flags |
