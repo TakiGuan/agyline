@@ -3093,7 +3093,28 @@ fn build_context_item(data: &JsonValue, t: &Theme) -> Option<Item> {
         .and_then(|v| v.as_i64())
         .unwrap_or(0);
 
-    let used_tokens = if used_pct > 0.0 && win_size > 0 {
+    let current_tokens = cw
+        .get("current_usage")
+        .map(|cur| {
+            let inp = cur.get("input_tokens").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let cache_create = cur
+                .get("cache_creation_input_tokens")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0)
+                .max(0);
+            let cache_read = cur
+                .get("cache_read_input_tokens")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0)
+                .max(0);
+            inp + cache_create + cache_read
+        })
+        .unwrap_or(0);
+
+    // Prefer current_usage tokens; used_percentage uses the auto-compact ceiling, not context_window_size.
+    let used_tokens = if current_tokens > 0 {
+        current_tokens
+    } else if used_pct > 0.0 && win_size > 0 {
         ((used_pct * win_size as f64) / 100.0).round() as i64
     } else if total_tokens > 0 {
         total_tokens
@@ -4465,5 +4486,26 @@ mod tests {
         let mut def_cfg = Config::default();
         def_cfg.apply_toml(DEFAULT_CONFIG_TOML);
         assert_eq!(def_cfg.watch_poll_ms, WATCH_POLL_DEFAULT_MS);
+    }
+
+    #[test]
+    fn test_context_prefers_current_usage_over_window_size_backcalc() {
+        let mut cfg = Config::default();
+        cfg.no_color = true;
+        cfg.use_classic = true;
+        let t = Theme::new(true, true);
+
+        let raw_with_cur = r#"{"context_window":{"context_window_size":1048576,"used_percentage":29.1,"current_usage":{"input_tokens":2800,"output_tokens":500,"cache_creation_input_tokens":0,"cache_read_input_tokens":70000}},"terminal_width":150}"#;
+        let v = JsonParser::parse(raw_with_cur).unwrap();
+        let out = render_status_line(&v, &cfg, &t);
+        assert!(out.contains("29%"), "expected 29% in: {out}");
+        assert!(out.contains("73k tokens"), "expected 73k tokens in: {out}");
+        assert!(!out.contains("305k"), "unexpected back-calculated 305k in: {out}");
+
+        let raw_null_cur = r#"{"context_window":{"context_window_size":1048576,"used_percentage":29.1,"current_usage":null},"terminal_width":150}"#;
+        let v_fallback = JsonParser::parse(raw_null_cur).unwrap();
+        let out_fallback = render_status_line(&v_fallback, &cfg, &t);
+        assert!(out_fallback.contains("29%"), "expected 29% in fallback: {out_fallback}");
+        assert!(out_fallback.contains("305k tokens"), "expected 305k tokens fallback in: {out_fallback}");
     }
 }
