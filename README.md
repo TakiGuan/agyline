@@ -4,16 +4,16 @@
 
 为 [Antigravity CLI](https://antigravity.google/docs/cli/statusline)（`agy`）打造的原生 Rust 状态栏，采用 Cometix 风格，快速且零外部依赖。
 
-![agyline v2.0.11 状态栏预览](assets/preview-v2.0.11.png)
+![agyline v2.0.12 状态栏预览](assets/preview-v2.0.12.png)
 
-由 v2.0.11 的内置 `--preview` 样例渲染，展示宽、中、窄三种终端布局。
+由 v2.0.12 的内置 `--preview` 样例渲染，展示宽、中、窄三种终端布局。
 
 ## 功能
 
 - **零外部 crate，仅使用 `std`**：可离线编译为单个原生可执行文件，内置 JSON 和 TOML 解析器，无脚本运行时开销。
 - **Cometix 风格布局**：
   - **左侧**：当前模型及推理强度，支持 Gemini、Claude、OpenAI/Codex、DeepSeek、Copilot 的专属 Nerd Font 图标，以及 Vim 模式、工具确认提示、工作目录、Git 分支与状态、领先或落后提交数、上下文用量和提示词缓存命中率。
-  - **右侧**：`cycle_mode`（`plan` / `auto` / `accept-edits`）及文档、闪电、方框编辑图标，实时活动（运行中的子代理、后台任务、产物数量），按模型区分的 `5H` / `7D` 滚动配额用量与重置倒计时，以及预估会话费用。
+  - **右侧**：`cycle_mode`（`plan` / `auto` / `accept-edits`）及文档、闪电、方框编辑图标，实时活动（运行中的子代理、后台任务、产物数量），按模型区分的 `5H` / `7D` 滚动配额用量与重置倒计时（各自带独立图标与告警色），以及预估会话费用。
 - **非阻塞 Git SWR 缓存**：渲染时直接读取 `.git/HEAD`，独立后台进程异步刷新 `git status`。Windows 使用 `CreateProcessW` 并设置 `bInheritHandles = FALSE`，避免继承管道句柄导致挂起。
 - **四阶段响应式布局**：优先精简右侧信息，再精简左侧信息，窄终端下可换行显示。
 - **感知会话状态的终端标题**：`--title` 为 agy 原生 `title.command` 输出纯文本标题。Windows 后台监视进程每 250 毫秒更新工作动画，每秒切换待操作提示，完成标记在五秒后消失。也兼容原有的 Windows 控制台标题直接同步方式。

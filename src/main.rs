@@ -723,7 +723,7 @@ mod win_watch {
     }
 }
 
-const SCRIPT_VERSION: &str = "2.0.11";
+const SCRIPT_VERSION: &str = "2.0.12";
 const GIT_CACHE_TTL_MS: i64 = 5_000;
 const GIT_CACHE_MAX_STALE_MS: i64 = 10 * 60 * 1_000;
 const GIT_REFRESH_TIMEOUT_MS: u64 = 10_000;
@@ -1378,7 +1378,8 @@ struct Theme {
     ic_git: &'static str,
     ic_context: &'static str,
     ic_cache: &'static str,
-    ic_quota: &'static str,
+    ic_quota_5h: &'static str,
+    ic_quota_7d: &'static str,
     ic_cost: &'static str,
     ic_subagents: &'static str,
     ic_tasks: &'static str,
@@ -1409,7 +1410,8 @@ impl Theme {
             ic_git,
             ic_context,
             ic_cache,
-            ic_quota,
+            ic_quota_5h,
+            ic_quota_7d,
             ic_cost,
             ic_subagents,
             ic_tasks,
@@ -1419,8 +1421,8 @@ impl Theme {
             ic_mode_edits,
         ) = if use_classic {
             (
-                "\u{25C6}", "\u{25A3}", "\u{2387}", "\u{25D4}", "\u{2248}", "\u{25F7}", "", "@",
-                "*", "#", "\u{2261}", "\u{00BB}", "\u{270E}",
+                "\u{25C6}", "\u{25A3}", "\u{2387}", "\u{25D4}", "\u{2248}", "\u{25F7}", "\u{25A6}",
+                "", "@", "*", "#", "\u{2261}", "\u{00BB}", "\u{270E}",
             )
         } else {
             (
@@ -1429,7 +1431,8 @@ impl Theme {
                 "\u{F02A2}",
                 "\u{F49B}",
                 "\u{F1C0}",
-                "\u{F0520}",
+                "\u{F051B}", // nf-md-timer_outline
+                "\u{F0520}", // nf-md-timetable
                 "\u{F01C1}",
                 "\u{F167A}",
                 "\u{F0AE}",
@@ -1461,7 +1464,8 @@ impl Theme {
             ic_git,
             ic_context,
             ic_cache,
-            ic_quota,
+            ic_quota_5h,
+            ic_quota_7d,
             ic_cost,
             ic_subagents,
             ic_tasks,
@@ -3371,33 +3375,35 @@ fn build_quota_item(data: &JsonValue, cfg: &Config, t: &Theme) -> Option<Item> {
         }
     };
 
-    let max_used = entries
-        .iter()
-        .map(|e| e.used_pct)
-        .fold(0.0f64, f64::max);
-    let icon_color = bucket_color(max_used);
+    let bucket_icon = |label: &str| -> &'static str {
+        if label.eq_ignore_ascii_case("7D") || label.eq_ignore_ascii_case("WEEKLY") {
+            t.ic_quota_7d
+        } else {
+            t.ic_quota_5h
+        }
+    };
 
     if entries.len() == 1 {
         let e = &entries[0];
         let c = bucket_color(e.used_pct);
+        let ic = bucket_icon(&e.label);
         let p = format_percent(e.pct);
         let cd = format_countdown(e.reset_sec);
         let full = if !cd.is_empty() {
-            format!(
-                "{icon_color}{} {c}{} {p}%{} ({cd}){}",
-                t.ic_quota, e.label, t.c_muted, t.c_reset
-            )
+            format!("{c}{ic} {} {p}%{} ({cd}){}", e.label, t.c_muted, t.c_reset)
         } else {
-            format!("{icon_color}{} {c}{} {p}%{}", t.ic_quota, e.label, t.c_reset)
+            format!("{c}{ic} {} {p}%{}", e.label, t.c_reset)
         };
-        let compact = format!("{icon_color}{} {c}{} {p}%{}", t.ic_quota, e.label, t.c_reset);
-        let min = format!("{icon_color}{} {c}{p}%{}", t.ic_quota, t.c_reset);
+        let compact = format!("{c}{ic} {} {p}%{}", e.label, t.c_reset);
+        let min = format!("{c}{ic} {p}%{}", t.c_reset);
         Item::new(3, full, compact, min)
     } else {
         let e0 = &entries[0];
         let e1 = &entries[1];
         let c0 = bucket_color(e0.used_pct);
         let c1 = bucket_color(e1.used_pct);
+        let ic0 = bucket_icon(&e0.label);
+        let ic1 = bucket_icon(&e1.label);
         let p0 = format_percent(e0.pct);
         let p1 = format_percent(e1.pct);
         let cd0 = format_countdown(e0.reset_sec);
@@ -3413,16 +3419,16 @@ fn build_quota_item(data: &JsonValue, cfg: &Config, t: &Theme) -> Option<Item> {
             String::new()
         };
         let full = format!(
-            "{icon_color}{} {c0}{} {p0}%{cd0_part}{} {} {c1}{} {p1}%{cd1_part}{}",
-            t.ic_quota, e0.label, t.c_sep, t.mid_dot, e1.label, t.c_reset
+            "{c0}{ic0} {} {p0}%{cd0_part}{} {} {c1}{ic1} {} {p1}%{cd1_part}{}",
+            e0.label, t.c_sep, t.mid_dot, e1.label, t.c_reset
         );
         let compact = format!(
-            "{icon_color}{} {c0}{} {p0}%{cd0_part}{} {} {c1}{} {p1}%{}",
-            t.ic_quota, e0.label, t.c_sep, t.mid_dot, e1.label, t.c_reset
+            "{c0}{ic0} {} {p0}%{cd0_part}{} {} {c1}{ic1} {} {p1}%{}",
+            e0.label, t.c_sep, t.mid_dot, e1.label, t.c_reset
         );
         let min = format!(
-            "{icon_color}{} {c0}{} {p0}%{} {} {c1}{} {p1}%{}",
-            t.ic_quota, e0.label, t.c_sep, t.mid_dot, e1.label, t.c_reset
+            "{c0}{} {p0}%{} {} {c1}{} {p1}%{}",
+            e0.label, t.c_sep, t.mid_dot, e1.label, t.c_reset
         );
         Item::new(3, full, compact, min)
     }
@@ -3723,8 +3729,8 @@ fn print_legend(t: &Theme) {
             t.c_muted, t.ic_artifacts, t.c_reset
         ),
         format!(
-            "  {}{} 5H 40%{} (2h25m){} {} {}7D 22%{} (6d16h){}   Model-aware 5H/7D quota used % & reset countdown (ANSI 6)",
-            t.c_quota, t.ic_quota, t.c_muted, t.c_sep, t.mid_dot, t.c_quota, t.c_muted, t.c_reset
+            "  {}{} 5H 40%{} (2h25m){} {} {}{} 7D 22%{} (6d16h){} Model-aware 5H/7D quota used % & reset countdown (ANSI 6)",
+            t.c_quota, t.ic_quota_5h, t.c_muted, t.c_sep, t.mid_dot, t.c_quota, t.ic_quota_7d, t.c_muted, t.c_reset
         ),
         format!(
             "  {}{cost_sample}{}                  Estimated session cost in USD (ANSI 3)",
@@ -4106,6 +4112,24 @@ mod tests {
         let rem = build_quota_item(&v, &cfg, &t).unwrap();
         assert!(rem.variants[0].contains("5H 60% (2h25m)"));
         assert!(rem.variants[0].contains("7D 78% (6d16h)"));
+    }
+
+    #[test]
+    fn test_quota_split_icons_and_independent_colors() {
+        let raw = r#"{"model":{"id":"gemini-4"},"quota":{"gemini-5h":{"remaining_fraction":1.0,"reset_in_seconds":17880},"gemini-weekly":{"remaining_fraction":0.05,"reset_in_seconds":2940}}}"#;
+        let v = JsonParser::parse(raw).unwrap();
+        let cfg = Config::default();
+        let t = Theme::new(false, false);
+
+        let item = build_quota_item(&v, &cfg, &t).unwrap();
+        assert!(item.variants[0].contains(&format!("{}{} 5H 0%", t.c_quota, t.ic_quota_5h)));
+        assert!(item.variants[0].contains(&format!("{}{} 7D 95%", t.c_crit, t.ic_quota_7d)));
+        assert!(item.variants[1].contains(&format!("{}{} 5H 0%", t.c_quota, t.ic_quota_5h)));
+        assert!(item.variants[1].contains(&format!("{}{} 7D 95%", t.c_crit, t.ic_quota_7d)));
+        assert!(!item.variants[2].contains(t.ic_quota_5h));
+        assert!(!item.variants[2].contains(t.ic_quota_7d));
+        assert!(item.variants[2].contains(&format!("{}5H 0%", t.c_quota)));
+        assert!(item.variants[2].contains(&format!("{}7D 95%", t.c_crit)));
     }
 
     #[test]

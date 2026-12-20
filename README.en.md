@@ -4,16 +4,16 @@
 
 A fast, zero-dependency, Cometix-style native Rust status line for [Antigravity CLI](https://antigravity.google/docs/cli/statusline) (`agy`).
 
-![agyline v2.0.11 status line preview](assets/preview-v2.0.11.png)
+![agyline v2.0.12 status line preview](assets/preview-v2.0.12.png)
 
-Rendered from the built-in `--preview` samples in v2.0.11, showing wide, medium, and narrow layouts.
+Rendered from the built-in `--preview` samples in v2.0.12, showing wide, medium, and narrow layouts.
 
 ## Features
 
 - **Zero external crates (`std` only)**: compiles offline into a single native binary, with built-in JSON & TOML parsers and no script-runtime overhead.
 - **Cometix-style visual layout**:
   - **Left**: active model (with per-family Nerd Font icons for Gemini, Claude, OpenAI/Codex, DeepSeek, Copilot) + reasoning effort, Vim mode, tool confirmation indicator, workspace directory, Git branch/status/ahead-behind, context usage, prompt cache hit ratio.
-  - **Right**: `cycle_mode` (`plan` / `auto` / `accept-edits`) with document, lightning, and square edit icons, live activity (running subagents, background tasks, artifacts), model-aware `5H` / `7D` rolling quota usage & reset countdown, estimated session cost.
+  - **Right**: `cycle_mode` (`plan` / `auto` / `accept-edits`) with document, lightning, and square edit icons, live activity (running subagents, background tasks, artifacts), model-aware `5H` / `7D` rolling quota usage & reset countdown (with separate icons and independent warning colors), estimated session cost.
 - **Zero-block Git SWR cache**: reads `.git/HEAD` directly on the render path and refreshes `git status` asynchronously in a detached background worker (using `CreateProcessW` with `bInheritHandles = FALSE` on Windows to avoid pipe hangs).
 - **4-step responsive layout**: gracefully shrinks right segments, then left segments, and wraps cleanly to two lines on narrow terminals.
 - **State-aware terminal titles**: `--title` prints a plain-text title for agy's native `title.command`. On Windows, the existing watcher advances working frames every 250 ms, alternates action-required indicators every second, and clears the completion indicator after five seconds. Direct Windows console title sync remains available for existing configurations.
